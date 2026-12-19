@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine Timesheet</title>
+<!-- Excel and PDF libraries (jsDelivr) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js"></script>
+<script src="app.js"></script>
+<style>
+  :root { --b: #1f3864; --line: #c9d3e6; }
+  body { font: 14px/1.4 Arial, Helvetica, sans-serif; margin: 0; color: #222; background: #f5f7fb; }
+  header { background: var(--b); color: #fff; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+  .panel h3 { margin: 0 0 8px; font-size: 14px; color: var(--b); }
+  #units { max-height: 320px; overflow: auto; border: 1px solid var(--line); padding: 6px; margin: 6px 0; }
+  #units label { display: block; padding: 2px 0; }
+  label.f { display: block; margin: 8px 0 2px; font-weight: bold; }
+  input[type=date], select { width: 100%; padding: 4px; box-sizing: border-box; }
+  button { background: var(--b); color: #fff; border: 0; border-radius: 4px; padding: 7px 12px; cursor: pointer; margin: 8px 4px 0 0; }
+  button.light { background: #e3e8f3; color: var(--b); }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { margin-top: 10px; font-size: 13px; }
+  #status.err { color: #b00020; } #status.ok { color: #1b7f3b; }
+  #warnbox { background: #fff8e1; border: 1px solid #f0c36d; border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; }
+  #warnbox ul { margin: 4px 0; padding-left: 18px; }
+  table { border-collapse: collapse; margin: 6px 0 18px; background: #fff; }
+  th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: center; }
+  th { background: #d9e1f2; }
+  td:last-child { text-align: left; }
+  h2 { font-size: 15px; color: var(--b); margin: 16px 0 4px; }
+  .hint { font-size: 12px; color: #666; }
+</style>
+</head>
+<body>
+<header><h1>Machine Timesheet</h1><span id="user"></span></header>
+<main>
+  <section class="panel">
+    <h3>Machines</h3>
+    <select id="group"><option value="">Pick a unit group (optional)</option></select>
+    <div id="units"></div>
+    <button class="light" id="all" type="button">All</button><button class="light" id="none" type="button">None</button>
+
+    <label class="f" for="from">Period from</label><input type="date" id="from">
+    <label class="f" for="to">Period to</label><input type="date" id="to">
+    <div class="hint">Days run 00:00–24:00, <span id="tz"></span>.</div>
+
+    <label class="f" for="layout">Breakdown layout</label>
+    <select id="layout">
+      <option value="both">Both: one sheet per machine + all machines</option>
+      <option value="per">One sheet per machine</option>
+      <option value="one">All machines on one sheet</option>
+    </select>
+
+    <button id="run" type="button" disabled>Run timesheet</button>
+    <div id="export" hidden>
+      <button id="xlsx" type="button">Download Excel</button><button id="pdf" type="button">Download PDF</button>
+    </div>
+    <div id="status">Starting ...</div>
+  </section>
+  <section>
+    <div id="warnbox" hidden><b>Data warnings</b><ul id="warnings"></ul></div>
+    <div id="preview" class="panel"><span class="hint">Pick machines and a period, then click Run timesheet.</span></div>
+  </section>
+</main>
+</body>
+</html>
