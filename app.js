@@ -368,7 +368,7 @@ if (typeof window !== "undefined") (function () {
   /* ---------- preview ---------- */
   function fmtDate(key) {
     const d = new Date(key + "T00:00:00Z");
-    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   }
   function el(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
   function table(head, rows) {
@@ -389,8 +389,7 @@ if (typeof window !== "undefined") (function () {
     for (const m of machines) {
       out.appendChild(el("h2", "EQUIPMENT TIMESHEET BREAKDOWN"));
       out.appendChild(el("p", `FLEET ID ${m.name}${m.isPaver ? " (paver)" : ""} · NO OF WORKING DAYS ${m.workingDays}`));
-      out.appendChild(table(["DATE", "WORKING HOURS", "IDLING HOURS", "TOTAL HOURS", "WORKING DAY", "LOCATION"],
-        m.rows.map(r => [fmtDate(r.date), TSCore.hhmm(r.workMin), TSCore.hhmm(r.idleMin), TSCore.hhmm(r.totalMin), r.workingDay, r.location])));
+      out.appendChild(table(COLS, m.rows.map(r => [fmtDate(r.date), TSCore.hhmm(r.totalMin), TSCore.hhmm(r.idleMin), TSCore.hhmm(r.workMin), r.workingDay, r.location])));
     }
     $("export").hidden = false;
   }
@@ -399,7 +398,9 @@ if (typeof window !== "undefined") (function () {
   const HDR_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9E1F2" } };
   const BORDER = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
   const xDate = key => { const [y, m, d] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
-  const DATE_FMT = "d-mmm", TIME_FMT = "[h]:mm";
+  const DATE_FMT = "d-mmm", DAY_FMT = "ddd d-mmm", TIME_FMT = "[h]:mm";
+  // breakdown columns (order requested by Rami, 19 Dec 2026)
+  const COLS = ["DATE", "TOTAL HOURS", "IDLING HOURS", "ACTIVE HOURS", "WORKING DAY", "LOCATION"];
 
   function title(ws, text) {
     ws.pageSetup = { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
@@ -419,11 +420,11 @@ if (typeof window !== "undefined") (function () {
       let c = firstCol;
       if (fleetName != null) { row.getCell(c - 1).value = fleetName; row.getCell(c - 1).border = BORDER; }
       const L = n => ws.getColumn(firstCol + n).letter;
-      row.getCell(c).value = xDate(d.date); row.getCell(c).numFmt = DATE_FMT;
-      row.getCell(c + 1).value = d.workMin / 1440;
-      row.getCell(c + 2).value = d.idleMin / 1440;
-      row.getCell(c + 3).value = { formula: `${L(1)}${r}+${L(2)}${r}`, result: d.totalMin / 1440 };
-      row.getCell(c + 4).value = { formula: `IF(ROUND(${L(3)}${r}*1440,0)>=${CONFIG.WORKING_DAY_MIN},"YES","NO")`, result: d.workingDay };
+      row.getCell(c).value = xDate(d.date); row.getCell(c).numFmt = DAY_FMT;
+      row.getCell(c + 1).value = { formula: `${L(2)}${r}+${L(3)}${r}`, result: d.totalMin / 1440 }; // TOTAL = IDLING + ACTIVE
+      row.getCell(c + 2).value = d.idleMin / 1440;                                                  // IDLING
+      row.getCell(c + 3).value = d.workMin / 1440;                                                  // ACTIVE (working)
+      row.getCell(c + 4).value = { formula: `IF(ROUND(${L(1)}${r}*1440,0)>=${CONFIG.WORKING_DAY_MIN},"YES","NO")`, result: d.workingDay };
       row.getCell(c + 5).value = d.location;
       for (let k = 1; k <= 3; k++) row.getCell(c + k).numFmt = TIME_FMT;
       for (let k = 0; k <= 5; k++) { row.getCell(c + k).border = BORDER; if (k < 5) row.getCell(c + k).alignment = { horizontal: "center" }; }
@@ -454,7 +455,7 @@ if (typeof window !== "undefined") (function () {
         label(ws, "C4", "PERIOD FROM"); dateCell(ws, "D4", fromKey);
         label(ws, "E4", "PERIOD TO"); dateCell(ws, "F4", toKey);
         label(ws, "C5", "NO OF WORKING DAYS");
-        headerRow(ws, 7, 2, ["DATE", "WORKING HOURS", "IDLING HOURS", "TOTAL HOURS", "WORKING DAY", "LOCATION"]);
+        headerRow(ws, 7, 2, COLS);
         const last = dayRows(ws, 8, 2, m.rows);
         const cnt = ws.getCell(`F${last + 1}`);
         cnt.value = { formula: `COUNTIF(F8:F${last},"YES")`, result: m.workingDays }; cnt.font = { bold: true }; cnt.border = BORDER; cnt.alignment = { horizontal: "center" };
@@ -471,14 +472,14 @@ if (typeof window !== "undefined") (function () {
       title(ws, "EQUIPMENT TIMESHEET BREAKDOWN");
       label(ws, "C4", "PERIOD FROM"); dateCell(ws, "D4", fromKey);
       label(ws, "E4", "PERIOD TO"); dateCell(ws, "F4", toKey);
-      headerRow(ws, 7, 2, ["FLEET ID", "DATE", "WORKING HOURS", "IDLING HOURS", "TOTAL HOURS", "WORKING DAY", "LOCATION"]);
+      headerRow(ws, 7, 2, ["FLEET ID", ...COLS]);
       let r = 8;
       for (const m of machines) {
         const first = r;
         r = dayRows(ws, r, 3, m.rows, m.name) + 1;
         if (!sumRefs[m.name]) sumRefs[m.name] = { range: `'ALL MACHINES'!G${first}:G${r - 1}` };
       }
-      [3, 26, 12, 14, 14, 14, 14, 55].forEach((w, i) => ws.getColumn(i + 1).width = w);
+      [3, 26, 14, 14, 14, 14, 14, 55].forEach((w, i) => ws.getColumn(i + 1).width = w);
       ws.views = [{ state: "frozen", ySplit: 7 }];
     }
     machines.forEach((m, i) => {
@@ -502,8 +503,8 @@ if (typeof window !== "undefined") (function () {
     const top = (t, sub) => { doc.setFontSize(14); doc.setFont(undefined, "bold"); doc.text(t, 105, 15, { align: "center" }); doc.setFontSize(10); doc.setFont(undefined, "normal"); sub.forEach((s, i) => doc.text(s, 14, 24 + i * 6)); };
     top("FLEET - TIMESHEET SUMMARY", [period]);
     doc.autoTable({ startY: 32, head: [["FLEET ID", "WORKING DAYS - SELECTED PERIOD"]], body: machines.map(m => [m.name, m.workingDays]), headStyles: head, theme: "grid" });
-    const cols = ["DATE", "WORKING HOURS", "IDLING HOURS", "TOTAL HOURS", "WORKING DAY", "LOCATION"];
-    const line = r => [fmtDate(r.date), TSCore.hhmm(r.workMin), TSCore.hhmm(r.idleMin), TSCore.hhmm(r.totalMin), r.workingDay, r.location];
+    const cols = COLS;
+    const line = r => [fmtDate(r.date), TSCore.hhmm(r.totalMin), TSCore.hhmm(r.idleMin), TSCore.hhmm(r.workMin), r.workingDay, r.location];
     if (layout !== "one") for (const m of machines) {
       doc.addPage();
       top("EQUIPMENT TIMESHEET BREAKDOWN", [`FLEET ID ${m.name}`, period, `NO OF WORKING DAYS ${m.workingDays}`]);
